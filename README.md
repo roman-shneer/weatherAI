@@ -1,31 +1,25 @@
-# Local Intelligent Agent Router with OpenAI Structured Outputs
+# Autonomous AI Agent Loop with OpenAI Native Tool Calling & Structured Outputs
 
-An interactive, production-safe command-line AI Agent built in Python. This agent utilizes OpenAI's **Structured Outputs** (`client.beta.chat.completions.parse`) to classify user intents, strictly extract execution variables using Pydantic schemas, safely execute local helper tools, and synthesize natural conversational responses.
+An interactive, production-safe command-line AI Agent built in Python. This agent implements a continuous inference loop utilizing OpenAI's **Native Tool Calling** capability to dynamically execute local functions, handle complex sequential reasoning tasks, and parse final responses into a strict Pydantic JSON schema.
 
 ## 🚀 Key Features
 
-* **Intent Routing:** Automatically classifies user text into predefined routing channels: `WEATHER`, `CALCULATION`, `TIME`, or `UNKNOWN`.
-* **Guaranteed Parameter Extraction:** Leverages strict Pydantic validation via OpenAI's Schema Enforcer to isolate arguments (e.g., extracting exact city names or pure mathematical operations) with zero hallucination.
-* **Sandbox-Safe Calculator:** Eliminates dangerous production risks of native Python `eval()` by relying on the Abstract Syntax Tree (AST) expression parser `simpleeval`.
-* **Data-Grounded Response Generation:** Passes dry, structured JSON variables returned from local functions back into a secondary OpenAI context layer to forge elegant, human-like answers.
+* **Native Tool Calling:** Exposes local mock utilities directly to the LLM SDK, allowing the model to autonomously select and invoke tools.
+* **Sequential Multi-Step Reasoning:** Successfully processes compound user queries by running consecutive execution iterations in a single session.
+* **Autonomous Loop Execution:** Continues to cycle dynamically, feeding tool outputs back into the conversation context until all required facts are resolved.
+* **Structured Output Compliance:** Formats the final execution state into a reliable, strict Pydantic JSON schema to prevent data hallucinations.
+* **Sandbox-Safe Calculator:** Eliminates production vulnerabilities of Python's native `eval()` by executing equations inside a safe `simpleeval` parser.
 
 ## 🛠️ System Architecture
 
-The application handles incoming user inputs by running a linear data routing and transformation process:
+The application handles queries by running an iterative, loop-driven pipeline:
 
-1. Intent Classification: The raw user prompt is processed by the OpenAI Structured Outputs API using the IntentDetector Pydantic model. This stage determines the target category (WEATHER, CALCULATION, TIME, or UNKNOWN) and extracts accompanying parameters like city names or math expressions.
-
-2. Logic Branching: A match-case block checks the determined intent route and executes the corresponding safe local function.
-
-3. Local Tool Execution:
-    1. get_weather() resolves mock metrics for target cities.
-    2. calculator() securely parses math strings via simpleeval.
-    3. get_current_time() generates structured date and time snapshots.
-    
-4. Context Grounding: The raw JSON output from the local function is coupled with the original user query and sent back to the generate_beautiful_answer component.
-
-5. Response Synthesis: OpenAI combines the raw metrics with natural conversational semantics to deliver a factual, friendly, and non-hallucinated response to the user.
-
+1. **Initialization**: Accepts the user query and registers system instructions along with native tool metadata (`tools_definition`).
+2. **Autonomous Inference Loop**: Dispatches the history array to OpenAI via `client.chat.completions.create` to evaluate whether external data is missing.
+3. **Sequential Tool Execution**: Iterates over requested `tool_calls`, executing local Python modules (`get_weather`, `calculator`, `get_current_time`) using the model-generated arguments.
+4. **Context Loopback**: Appends the raw string outcomes back into the live message array under a dedicated `tool` role profile to refresh the model's factual awareness.
+5. **Loop Termination**: Aborts the cycle immediately when the LLM returns an iteration payload containing zero function call requests.
+6. **Final Schema Parsing**: Executes a concluding `client.beta.chat.completions.parse` call to enforce a structured `AgentFinalResponse` schema containing the full execution log and finished user answer.
 
 ## 📋 Prerequisites
 
@@ -71,14 +65,13 @@ py agent.py
 ```
 
 ### Supported Sample Prompts:
-* **Weather Queries:** *"What is the current temperature in Madrid?"* or *"Is it cold in London?"*
-* **Mathematical Actions:** *"Compute 123 * 45 + (12 / 3)"*
-* **Time Checks:** *"Can you tell me what time it is?"* or *"What's the current timestamp?"*
+* **Single Tool Queries:** *"What is the current temperature in Madrid?"* or *"What's the current time?"*
+* **Complex Multi-Step Queries:** *"Find the weather in London right now and multiply that temperature value by 5."*
 * **Termination:** Simply type `exit` in any case format (`Exit`, `EXIT`) to cleanly break out of the script runtime loop.
 
 ## 📦 Project Dependencies
 
-* [openai](https://github.com/openai/openai-python) — Official Python client library for API completions.
-* [pydantic](https://docs.pydantic.dev/) — Structured data parsing, data validation, and strict formatting definitions.
-* [python-dotenv](https://github.com/theofidry/pip-dotenv) — Securely parses `.env` parameters directly into the OS memory space.
-* [simpleeval](https://github.com/davedoesdev/python-simpleeval) — Fast, safe evaluation of arithmetic equations without system exploit vectors.
+* [openai](https://github.com) — Official Python client library for API completions.
+* [pydantic](https://pydantic.dev) — Structured data parsing, data validation, and strict formatting definitions.
+* [python-dotenv](https://github.com) — Securely parses `.env` parameters directly into the OS memory space.
+* [simpleeval](https://github.com) — Fast, safe evaluation of arithmetic equations without system exploit vectors.

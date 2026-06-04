@@ -1,123 +1,155 @@
+import os
+import json
+from typing import List
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
-from typing import List, Literal
 from simpleeval import simple_eval
-# Load key from .env file
+
+# Load environmental variables
 load_dotenv()
 client = OpenAI()
 
 # =====================================================================
-# 1. DEFINE INTENT CLASSIFICATION SCHEMA
+# 1. DEFINE MOCK TOOLS 
 # =====================================================================
-class IntentDetector(BaseModel):
-    intent: Literal["weather", "calculation", "time", "unknown"] = Field(
-        description="The category that best describes the user's intent. Choose 'unknown' if it does not fit the others."
-    )
-    extracted_argument: str = Field(
-        description="Extract the main target if applicable: city name for weather, math expression for calculation, or empty string."
-    )
+def get_weather(city: str) -> str:
+    city_lower = city.lower()
+    if "london" in city_lower:
+        return json.dumps({"temperature": 15, "unit": "C"})
+    elif "madrid" in city_lower:
+        return json.dumps({"temperature": 30, "unit": "C"})
+    return json.dumps({"temperature": 22, "unit": "C"})
 
-# =====================================================================
-# Function Creates Final Answer
-# =====================================================================
-def generate_beautiful_answer(user_prompt: str, api_raw_data: str) -> str:
-    """Takes the original user query and raw API metrics, then formats a natural, 
-
-    friendly response using OpenAI.
-    """
-    
-    # Constructing a targeted prompt that feeds facts directly into the context
-    system_instruction = (
-        "You are a helpful and polite assistant. Your job is to take raw data from an API "
-        "and format a beautiful, natural, and friendly response for the user. "
-        "Answer the user's question directly, accurately using ONLY the provided facts. "
-        "Keep it concise, engaging, and professional."
-    )
-    
-    # We pass the analytical data separately inside the user messages context
-    completion = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[
-            {"role": "system", "content": system_instruction},
-            {
-                "role": "user", 
-                "content": f"User question: '{user_prompt}'\nRaw API Data: {api_raw_data}"
-            }
-        ]
-    )
-    
-    # Extract the clean string text response
-    beautiful_answer = completion.choices[0].message.content
-    return beautiful_answer
-
-
-# =====================================================================
-# Function Weather API Call (Mock)
-# =====================================================================
-def get_weather(city):
-    """Mock function to simulate fetching weather data for a given city."""
-    # In a real implementation, this would call an actual weather API.
-    lower_city = city.lower()
-    mock_weather_data = {
-        "madrid": 30,
-        "new york": 18,
-        "london": 15
-    }
-    return {
-        "city":city,
-        "temp_c": mock_weather_data.get(lower_city, "N/A")
-    }    
-
-# =====================================================================
-# Function calculator
-# =====================================================================
-def calculator(expr: str):
-    """A perfectly safe mathematical calculator that replaces dangerous eval()."""
+def calculator(expr: str) -> str:
     try:
-        # Evaluates only numbers, simple operators (+, -, *, /) and functions
-        result = simple_eval(expr)
-        return {
-            "expression": expr,
-            "result": result
-        }
+        return json.dumps({"result": float(simple_eval(expr))})
     except Exception as e:
-        return f"Error evaluating expression: {str(e)}"
+        return json.dumps({"error": str(e)})
 
-
-# =====================================================================
-# Function time
-# =====================================================================
-def get_current_time():
-    """Mock function to simulate getting the current time."""
+def get_current_time() -> str:
     from datetime import datetime
-    return {
-        "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return json.dumps({"time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+
+# Map string names to the actual python functions
+AVAILABLE_TOOLS = {
+    "get_weather": get_weather,
+    "calculator": calculator,
+    "get_current_time": get_current_time
+}
+
+# Native Tool Definitions passed directly to OpenAI
+tools_definition = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_weather",
+            "description": "Get current weather metrics for a city.",
+            "parameters": {
+                "type": "object",
+                "properties": {"city": {"type": "string", "description": "The city name"}},
+                "required": ["city"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculator",
+            "description": "Safely evaluate arithmetic expressions (e.g. '15 * 5').",
+            "parameters": {
+                "type": "object",
+                "properties": {"expr": {"type": "string", "description": "Math expression"}},
+                "required": ["expr"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_current_time",
+            "description": "Get the current formatted date and time snapshot.",
+            "parameters": {"type": "object", "properties": {}},
+        },
     }
+]
 
 # =====================================================================
-# 2. DETECT INTENT FUNCTION
+# 2. RESPONSE SCHEMA FOR STRUCTURED OUTPUT 
 # =====================================================================
-def detect_prompt_intent(prompt_message: str) -> IntentDetector:
-    """Classifies the prompt intent into one of the predefined categories."""
-    completion = client.beta.chat.completions.parse(
+class AgentFinalResponse(BaseModel):
+    execution_log: List[str] = Field(description="Step-by-step log of actions and tool executions performed during the cycle.")
+    final_answer: str = Field(description="The comprehensive final text answering the user query perfectly based on tool metrics.")
+
+# =====================================================================
+# 3. AGENT TOOL CALLING LOOP
+# =====================================================================
+def run_agent_loop(user_prompt: str):
+    messages = [
+        {
+            "role": "system", 
+            "content": "You are an autonomous AI Agent. Use provided tools sequentially to solve the user's request. Do not guess facts, always call a tool if data is missing."
+        },
+        {"role": "user", "content": user_prompt}
+    ]
+    
+    max_iterations = 5  # Guardrail against infinite loops
+    
+    # Start the execution cycle
+    for iteration in range(max_iterations):
+        print(f"🔄 [LOG] Iteration {iteration + 1}: Querying LLM...")
+        
+        response = client.chat.completions.create(
+            model="gpt-4o",
+            messages=messages,
+            tools=tools_definition,
+            tool_choice="auto"
+        )
+        
+        response_message = response.choices[0].message
+        messages.append(response_message)
+        
+        # Check if the LLM requested any tool calls
+        tool_calls = response_message.tool_calls
+        if not tool_calls:
+            print("🏁 [LOG] No more tool calls requested. Breaking inference cycle.")
+            break
+            
+        # Execute tools sequentially (Requirement: Multiple sequential tool calls work)
+        for tool_call in tool_calls:
+            func_name = tool_call.function.name
+            func_args = json.loads(tool_call.function.arguments)
+            
+            print(f"🛠️  [LOG] Tool Execution Requested: '{func_name}' with args: {func_args}")
+            
+            # Run the matching tool
+            if func_name in AVAILABLE_TOOLS:
+                tool_output = AVAILABLE_TOOLS[func_name](**func_args)
+            else:
+                tool_output = json.dumps({"error": f"Tool '{func_name}' not found."})
+                
+            print(f"📦 [LOG] Tool Response Received: {tool_output}")
+            
+            # Feed the execution result back to the LLM context
+            messages.append({
+                "tool_call_id": tool_call.id,
+                "role": "tool",
+                "name": func_name,
+                "content": tool_output,
+            })
+
+    # =====================================================================
+    # 4. PARSE INTO RESPONSE SCHEMA
+    # =====================================================================
+    print("\n🔒 [LOG] Formatting final context layer into strict Pydantic JSON Schema...")
+    structured_completion = client.beta.chat.completions.parse(
         model="gpt-4o",
-        messages=[
-            {
-                "role": "system", 
-                "content": "You are a routing supervisor. Classify the user prompt into exactly one category."
-            },
-            {
-                "role": "user", 
-                "content": prompt_message
-            }
-        ],
-        response_format=IntentDetector,
+        messages=messages,
+        response_format=AgentFinalResponse,
     )
-    return completion.choices[0].message.parsed
-# =====================================================================
-# 3. RUN LOOP
-# =====================================================================
+    
+    return structured_completion.choices[0].message.parsed
+
 def run_interactive_loop():
     while True:
         user_input = input("👤 Enter prompt: ").strip()
@@ -126,49 +158,17 @@ def run_interactive_loop():
             break
         if not user_input:
             print("⚠️ Prompt cannot be empty. Please try again.\n")
-            continue  # ИСПРАВЛЕНО: 'continued' -> 'continue'
+            continue  
+        
+        agent_output = run_agent_loop(user_input)
+    
+        print("\n================== DOD VALID JSON SCHEMA OUTPUT ==================")
+        print(agent_output.model_dump_json(indent=2))
 
-        print(f"Got prompt: '{user_input}'")
-        print("🤖 Analyzing intent...")
-        try:
-            result = detect_prompt_intent(user_input)
+        
             
-            route = result.intent.upper()
-            print(f"🎯 Detected Route: {route}")
-            if result.extracted_argument:
-                print(f"📦 Argument: '{result.extracted_argument}'")
-            print() 
-            
-            final_answer = "Sorry, I couldn't understand your request. Please try rephrasing it."  
-            
-            ### WEATHER
-            if route == 'WEATHER' and result.extracted_argument:
-                print("🔍 Extracting weather variables...")                
-                print(f"🏙️ Extracted City: '{result.extracted_argument}'\n")  # ИСПРАВЛЕНО: '{{' -> '{'
-                weather_info = get_weather(result.extracted_argument)
-                print(f"🌤️ Weather Info for {result.extracted_argument}: {weather_info}")
-                final_answer = generate_beautiful_answer(user_input, str(weather_info))
-
-            ### TIME
-            if route == 'TIME':
-                print("⏰ Time-related intent detected. No variables to extract.\n")
-                get_time = get_current_time()
-                print(f"🕒 Current Time: {get_time}\n")
-                final_answer = generate_beautiful_answer(user_input, str(get_time))                
-
-            ### CALCULATION
-            if route == 'CALCULATION' and result.extracted_argument:
-                print("🧮 Extraction for calculation intent.\n")
-                print(f"📐 Extracted Expression: '{result.extracted_argument}'\n")
-                calc_result = calculator(result.extracted_argument)
-                print(f"📊 Calculation Result: {calc_result}\n")
-                final_answer = generate_beautiful_answer(user_input, str(calc_result))
-
-            print(f"💬 Final Answer: {final_answer}\n" + "-"*40 + "\n")
-
-        except Exception as e:
-            print(f"💥 Error: {str(e)}\n")
-#====================================================================
-if __name__ == "__main__":
-    print("=== Please write prompts (type 'exit' to quit) ===\n")
+# =====================================================================
+# RUN THE AGENT WRAPPER WITH MULTI-STEP PROMPT
+# =====================================================================
+if __name__ == "__main__":    
     run_interactive_loop()
