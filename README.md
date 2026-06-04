@@ -47,15 +47,13 @@ The application handles queries by running an iterative, loop-driven pipeline:
 
 3. **Install the required verified dependencies:**
    ```bash
-   py -m pip install openai pydantic python-dotenv simpleeval
+   py -m pip install -r requirements.txt
    ```
 
 4. **Configure your environmental secrets:**
    Create a hidden file named `.env` in the root folder of your project workspace:
    ```env
    OPENAI_API_KEY=sk-proj-yourActualSecretKeyGoesHere...
-   ```
-   > ⚠️ **Security Notice:** Do not upload your `.env` file to public source control systems like GitHub. Ensure it remains referenced inside your local `.gitignore`.
 
 ## 💻 Running the Application
 
