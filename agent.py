@@ -14,12 +14,21 @@ client = OpenAI()
 # 1. DEFINE MOCK TOOLS 
 # =====================================================================
 def get_weather(city: str) -> str:
-    city_lower = city.lower()
-    if "london" in city_lower:
-        return json.dumps({"temperature": 15, "unit": "C"})
-    elif "madrid" in city_lower:
-        return json.dumps({"temperature": 30, "unit": "C"})
-    return json.dumps({"temperature": 22, "unit": "C"})
+    """Get current weather metrics for a city."""
+    city_lower = city.lower().strip()
+    
+    # Strictly define our mock database mapping
+    mock_weather_database = {
+        "london": "temperature: 15, unit: C",
+        "madrid": "temperature: 30, unit: C"
+    }
+    
+    # Check if the city explicitly exists in our records
+    if city_lower in mock_weather_database:
+        return mock_weather_database[city_lower]
+        
+    # Return a structured error string so the LLM knows the data is missing
+    return f"Error: City '{city}' not found in the weather service records."
 
 def calculator(expr: str) -> str:
     try:

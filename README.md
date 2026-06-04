@@ -1,41 +1,36 @@
-# Autonomous AI Agent Loop with OpenAI Native Tool Calling & Structured Outputs
+# Autonomous AI Agent Implementations (Native vs Framework-Driven)
 
-An interactive, production-safe command-line AI Agent built in Python. This agent implements a continuous inference loop utilizing OpenAI's **Native Tool Calling** capability to dynamically execute local functions, handle complex sequential reasoning tasks, and parse final responses into a strict Pydantic JSON schema.
+This workspace contains two distinct architectures of an autonomous AI Agent built in Python using OpenAI's orchestration engine. The suite features a sandbox-safe environment that executes multi-step tool-calling workflows without data hallucinations.
 
-## 🚀 Key Features
+## 🚀 Repository Content Structure
 
-* **Native Tool Calling:** Exposes local mock utilities directly to the LLM SDK, allowing the model to autonomously select and invoke tools.
-* **Sequential Multi-Step Reasoning:** Successfully processes compound user queries by running consecutive execution iterations in a single session.
-* **Autonomous Loop Execution:** Continues to cycle dynamically, feeding tool outputs back into the conversation context until all required facts are resolved.
-* **Structured Output Compliance:** Formats the final execution state into a reliable, strict Pydantic JSON schema to prevent data hallucinations.
-* **Sandbox-Safe Calculator:** Eliminates production vulnerabilities of Python's native `eval()` by executing equations inside a safe `simpleeval` parser.
+*   **`agent.py` (Task 1 - Native Loop)**: A pure Python, dependency-free orchestration loop. It manually parses execution streams, detects functional intentions (`tool_calls`), runs calculations via `simpleeval`, and structures the output block back to the caller.
+*   **`agent_langgraph.py` (Task 2 - Bonus Framework)**: A framework-driven re-implementation built using **LangGraph**. It replaces manual pipeline coding with a compiled graph state machine engine.
 
-## 🛠️ System Architecture
+---
 
-The application handles queries by running an iterative, loop-driven pipeline:
+## 🛠️ Deep-Dive Architecture Comparisons
 
-1. **Initialization**: Accepts the user query and registers system instructions along with native tool metadata (`tools_definition`).
-2. **Autonomous Inference Loop**: Dispatches the history array to OpenAI via `client.chat.completions.create` to evaluate whether external data is missing.
-3. **Sequential Tool Execution**: Iterates over requested `tool_calls`, executing local Python modules (`get_weather`, `calculator`, `get_current_time`) using the model-generated arguments.
-4. **Context Loopback**: Appends the raw string outcomes back into the live message array under a dedicated `tool` role profile to refresh the model's factual awareness.
-5. **Loop Termination**: Aborts the cycle immediately when the LLM returns an iteration payload containing zero function call requests.
-6. **Final Schema Parsing**: Executes a concluding `client.beta.chat.completions.parse` call to enforce a structured `AgentFinalResponse` schema containing the full execution log and finished user answer.
+### 1. Native Agent Loop Architecture (`agent.py`)
+1. **Inference Loop**: Dispatches the context arrays iteratively via `client.chat.completions.create` to evaluate factual completeness.
+2. **Tool Execution**: Catches model-generated `tool_calls` payloads and dispatches local actions (`get_weather`, `calculator`, `get_current_time`).
+3. **Context Loopback**: Returns tool data under the `tool` role profile arrays to update situational awareness.
+4. **Parsing**: Executes a final `client.beta.chat.completions.parse` sweep to capture data execution logs into strict Pydantic JSON schemas.
 
-## 📋 Prerequisites
+### 2. LangGraph Framework Architecture (`agent_langgraph.py`)
+1. **Graph Compilation**: Bundles the OpenAI execution client and tool arrays inside LangGraph's prebuilt ReAct schema framework.
+2. **State Management**: Eliminates manual list array appending by utilizing LangGraph's built-in memory state channel tracking.
+3. **Structured Mapping**: Uses `with_structured_output` extensions to format raw telemetry back to the terminal framework automatically.
 
-* **Python 3.10** or higher installed.
-* An active **OpenAI Developer Account** with API credits available.
+> **💡 What LangGraph Hid (DOD Requirement):**  
+> LangGraph abstracts away the manual `while` execution loops, manual `if/elif` conditional routing based on `tool_calls` validation, and state array message-appending routines inside the graph's memory thread tracking.
 
-## 🔧 Installation & Setup
+---
 
-1. **Navigate to your local project directory:**
+## 🔧 Installation & Workspace Setup
+
+1. **Establish a clean virtual environment and activate it:**
    ```bash
-   cd path/to/your/project
-   ```
-
-2. **Establish a clean virtual environment and activate it:**
-   ```bash
-   # Create environment
    py -m venv .venv
 
    # Activation (Windows)
@@ -45,31 +40,32 @@ The application handles queries by running an iterative, loop-driven pipeline:
    source .venv/bin/activate
    ```
 
-3. **Install the required verified dependencies:**
+2. **Install the unified project dependency block:**
    ```bash
    py -m pip install -r requirements.txt
    ```
 
-4. **Configure your environmental secrets:**
-   Create a hidden file named `.env` in the root folder of your project workspace:
+3. **Configure your environmental secrets:**
+   Create a file named `.env` in the root folder directory:
    ```env
-   OPENAI_API_KEY=sk-proj-yourActualSecretKeyGoesHere...
+   OPENAI_API_KEY=sk-proj-yourActualSecretKeyHere...
+   ```
 
-## 💻 Running the Application
+---
 
-Boot up the live, interactive loop via your terminal command prompt:
+## 💻 Running the Applications
+
+### Executing Task 1 (Native Engine Loop):
 ```bash
 py agent.py
 ```
 
-### Supported Sample Prompts:
-* **Single Tool Queries:** *"What is the current temperature in Madrid?"* or *"What's the current time?"*
-* **Complex Multi-Step Queries:** *"Find the weather in London right now and multiply that temperature value by 5."*
-* **Termination:** Simply type `exit` in any case format (`Exit`, `EXIT`) to cleanly break out of the script runtime loop.
+### Executing Task 2 (LangGraph Framework Engine):
+```bash
+py agent_langgraph.py
+```
 
-## 📦 Project Dependencies
-
-* [openai](https://github.com) — Official Python client library for API completions.
-* [pydantic](https://pydantic.dev) — Structured data parsing, data validation, and strict formatting definitions.
-* [python-dotenv](https://github.com) — Securely parses `.env` parameters directly into the OS memory space.
-* [simpleeval](https://github.com) — Fast, safe evaluation of arithmetic equations without system exploit vectors.
+### Complex Multi-Step Test Prompt (DOD Verification):
+```text
+"Find the weather in London right now and multiply that temperature value by 5."
+```
