@@ -1,71 +1,93 @@
-# Autonomous AI Agent Implementations (Native vs Framework-Driven)
+# Weather Agent: Native Loop vs LangGraph
 
-The same tool-calling weather agent implemented twice in Python: a hand-written orchestration loop with no framework, and a LangGraph version. Side-by-side comparison of what the framework gives you and what it hides.
+The same tool-calling agent implemented twice in Python. One version runs the
+orchestration loop by hand, with no agent framework. The other uses LangGraph.
+The point of the repository is the comparison: what the framework takes over,
+and what you have to write yourself without it.
 
-## 🚀 Repository Content Structure
+Both versions answer questions that need live data and arithmetic, for
+example: "Find the weather in London right now and multiply that temperature
+value by 5." The model decides which tools to call, the code executes them
+locally, and the result comes back as a structured Pydantic object rather
+than free-form text.
 
-*   **`agent.py` (Task 1 - Native Loop)**: A pure Python, dependency-free orchestration loop. It manually parses execution streams, detects functional intentions (`tool_calls`), runs calculations via `simpleeval`, and structures the output block back to the caller.
-*   **`agent_langgraph.py` (Task 2 - Bonus Framework)**: A framework-driven re-implementation built using **LangGraph**. It replaces manual pipeline coding with a compiled graph state machine engine.
+## Files
 
----
+- `agent.py` — hand-written loop, no agent framework
+- `agent_langgraph.py` — the same behaviour built on LangGraph
 
-## 🛠️ Deep-Dive Architecture Comparisons
+## Tools
 
-### 1. Native Agent Loop Architecture (`agent.py`)
-1. **Inference Loop**: Dispatches the context arrays iteratively via `client.chat.completions.create` to evaluate factual completeness.
-2. **Tool Execution**: Catches model-generated `tool_calls` payloads and dispatches local actions (`get_weather`, `calculator`, `get_current_time`).
-3. **Context Loopback**: Returns tool data under the `tool` role profile arrays to update situational awareness.
-4. **Parsing**: Executes a final `client.beta.chat.completions.parse` sweep to capture data execution logs into strict Pydantic JSON schemas.
+Both implementations expose the same three tools to the model:
 
-### 2. LangGraph Framework Architecture (`agent_langgraph.py`)
-1. **Graph Compilation**: Bundles the OpenAI execution client and tool arrays inside LangGraph's prebuilt ReAct schema framework.
-2. **State Management**: Eliminates manual list array appending by utilizing LangGraph's built-in memory state channel tracking.
-3. **Structured Mapping**: Uses `with_structured_output` extensions to format raw telemetry back to the terminal framework automatically.
+- `get_weather` — current weather for a city
+- `calculator` — arithmetic, evaluated with `simpleeval` instead of `eval`
+- `get_current_time` — current time
 
-> **💡 What LangGraph Hid (DOD Requirement):**  
-> LangGraph abstracts away the manual `while` execution loops, manual `if/elif` conditional routing based on `tool_calls` validation, and state array message-appending routines inside the graph's memory thread tracking.
+## How the native version works
 
----
+`agent.py` does everything explicitly:
 
-## 🔧 Installation & Workspace Setup
+1. Sends the conversation to `client.chat.completions.create` with the tool
+   definitions attached.
+2. Checks the response for `tool_calls`. If there are none, the model is done.
+3. Dispatches each call to the matching local function.
+4. Appends the results to the message list with the `tool` role and goes back
+   to step 1.
+5. Once the model stops asking for tools, runs
+   `client.beta.chat.completions.parse` to get the final answer validated
+   against a Pydantic schema.
 
-1. **Establish a clean virtual environment and activate it:**
-   ```bash
-   py -m venv .venv
+The loop, the routing and the message bookkeeping are all visible in the code.
 
-   # Activation (Windows)
-   .venv\Scripts\activate
+## How the LangGraph version works
 
-   # Activation (macOS / Linux)
-   source .venv/bin/activate
-   ```
+`agent_langgraph.py` builds the same agent from LangGraph's prebuilt ReAct
+graph. The loop and the conditional routing become graph edges, conversation
+state is kept by the graph instead of a list you append to, and
+`with_structured_output` replaces the explicit parse call.
 
-2. **Install the unified project dependency block:**
-   ```bash
-   py -m pip install -r requirements.txt
-   ```
+## What the framework hides
 
-3. **Configure your environmental secrets:**
-   Create a file named `.env` in the root folder directory:
-   ```env
-   OPENAI_API_KEY=sk-proj-yourActualSecretKeyHere...
-   ```
+| Concern | Native | LangGraph |
+| --- | --- | --- |
+| Execution loop | `while` loop in your code | Graph traversal |
+| Routing on `tool_calls` | Manual `if` checks | Conditional edges |
+| Conversation state | List you append to | Managed state channel |
+| Structured output | Explicit `parse` call with a schema | `with_structured_output` |
 
----
+The native version is longer but has no hidden behaviour: every message sent
+to the model is one you put there. The LangGraph version is shorter and gives
+you checkpointing and streaming for free, at the cost of debugging through
+the framework when something goes wrong.
 
-## 💻 Running the Applications
+## Setup
 
-### Executing Task 1 (Native Engine Loop):
 ```bash
-py agent.py
+python -m venv .venv
 ```
 
-### Executing Task 2 (LangGraph Framework Engine):
+Activate it: `.venv\Scripts\activate` on Windows,
+`source .venv/bin/activate` on macOS and Linux.
+
 ```bash
-py agent_langgraph.py
+pip install -r requirements.txt
 ```
 
-### Complex Multi-Step Test Prompt (DOD Verification):
-```text
-"Find the weather in London right now and multiply that temperature value by 5."
+Create a `.env` file in the project root:
+
+```env
+OPENAI_API_KEY=sk-...
 ```
+
+## Running
+
+```bash
+python agent.py
+python agent_langgraph.py
+```
+
+Both run the same multi-step prompt: fetch the current temperature in London,
+then multiply it by five. That requires two tool calls in sequence, with the
+result of the first feeding the second, which is the part worth watching in
+the native loop.
