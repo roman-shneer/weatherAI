@@ -1,6 +1,6 @@
 # Autonomous AI Agent Implementations (Native vs Framework-Driven)
 
-This workspace contains two distinct architectures of an autonomous AI Agent built in Python using OpenAI's orchestration engine. The suite features a sandbox-safe environment that executes multi-step tool-calling workflows without data hallucinations.
+The same tool-calling weather agent implemented twice in Python: a hand-written orchestration loop with no framework, and a LangGraph version. Side-by-side comparison of what the framework gives you and what it hides.
 
 ## 🚀 Repository Content Structure
 
